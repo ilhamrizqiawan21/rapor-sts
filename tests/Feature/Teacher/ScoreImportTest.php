@@ -16,6 +16,7 @@ use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class ScoreImportTest extends TestCase
@@ -48,7 +49,21 @@ class ScoreImportTest extends TestCase
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     }
 
-    public function test_teacher_can_import_summative_scores_from_excel(): void
+    public static function summativeKktpValues(): array
+    {
+        return [
+            'normal' => [70, 70],
+            'minimum' => [0, 0],
+            'maximum' => [100, 100],
+            'blank uses assignment default' => [null, 70],
+            'below range' => [-1, null],
+            'above range' => [150, null],
+            'non-numeric' => ['salah', null],
+        ];
+    }
+
+    #[DataProvider('summativeKktpValues')]
+    public function test_teacher_can_import_summative_scores_from_excel(int|string|null $inputKktp, ?int $expectedKktp): void
     {
         $teacher = User::factory()->guru()->create();
         $year = AcademicYear::factory()->create();
@@ -77,7 +92,7 @@ class ScoreImportTest extends TestCase
         $sheet->setCellValue('A1', 'Ringkasan LM:');
         $sheet->setCellValue('B1', 'menganalisis tata cara bersuci');
         $sheet->setCellValue('A2', 'KKTP LM:');
-        $sheet->setCellValue('B2', 70);
+        $sheet->setCellValue('B2', $inputKktp);
 
         $sheet->setCellValue('A3', 'ID');
         $sheet->setCellValue('B3', 'NISN');
@@ -101,6 +116,15 @@ class ScoreImportTest extends TestCase
             'file' => $file,
         ]);
 
+        if ($expectedKktp === null) {
+            $response->assertSessionHasErrors('file');
+            $this->assertDatabaseCount('learning_scopes', 0);
+            $this->assertDatabaseCount('summative_scores', 0);
+            @unlink($tempPath);
+
+            return;
+        }
+
         $response->assertRedirect(route('guru.sumatif.index', $assignment));
         $response->assertSessionHas('success');
 
@@ -108,6 +132,7 @@ class ScoreImportTest extends TestCase
             'teaching_assignment_id' => $assignment->id,
             'sequence' => 1,
             'summary' => 'menganalisis tata cara bersuci',
+            'kktp' => $expectedKktp,
         ]);
 
         $this->assertDatabaseHas('summative_scores', [
