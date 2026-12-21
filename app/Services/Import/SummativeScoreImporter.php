@@ -53,9 +53,15 @@ class SummativeScoreImporter
 
             $summary = trim((string) $sheet->getCell('B1')->getValue());
             $kktpRaw = $sheet->getCell('B2')->getValue();
-            $kktp = ($kktpRaw !== null && is_numeric($kktpRaw) && (float) $kktpRaw > 0)
-                ? (float) $kktpRaw
-                : (float) $assignment->kktp;
+            $kktpRaw = is_string($kktpRaw) ? trim($kktpRaw) : $kktpRaw;
+            if ($kktpRaw !== null && $kktpRaw !== '' && (! is_numeric($kktpRaw) || (float) $kktpRaw < 0 || (float) $kktpRaw > 100)) {
+                return [
+                    'success' => false,
+                    'imported' => 0,
+                    'errors' => ["Sheet {$sheetTitle}: KKTP LM pada sel B2 harus berupa angka 0–100 atau dikosongkan."],
+                ];
+            }
+            $kktp = $kktpRaw === null || $kktpRaw === '' ? (float) $assignment->kktp : (float) $kktpRaw;
 
             $highestRow = $sheet->getHighestDataRow();
             $studentScores = [];
